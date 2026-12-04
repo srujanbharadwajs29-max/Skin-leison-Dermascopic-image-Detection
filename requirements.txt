@@ -1,0 +1,26 @@
+# Calibrated AI Skin Lesion Diagnosis System — Python ML, FastAPI & Streamlit Dependencies
+# Tested for Python 3.10–3.12 (CPU or CUDA GPU)
+
+kagglehub>=0.3.4
+torch>=2.3.0
+torchvision>=0.18.0
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+scipy>=1.13.0
+Pillow>=10.3.0
+opencv-python-headless>=4.10.0
+
+# FastAPI Backend & SQLAlchemy
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+pydantic>=2.8.0
+sqlalchemy>=2.0.32
+
+# Preserved Streamlit Research Prototype
+streamlit>=1.38.0
+
+# Automated Testing
+pytest>=8.3.0
+httpx>=0.27.0

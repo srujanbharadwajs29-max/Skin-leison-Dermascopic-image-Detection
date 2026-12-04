@@ -1,0 +1,6 @@
+{
+  "name": "Calibrated AI Skin Lesion Diagnosis System",
+  "description": "Confidence-aware, explainable AI dermoscopic skin lesion classification research prototype developed by Team 27 at Maharaja Institute of Technology Mysore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
