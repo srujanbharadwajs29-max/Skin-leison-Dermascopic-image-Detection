@@ -207,7 +207,7 @@ export interface EvaluationMetricsArtifact {
   };
 }
 
-/** Evaluation artifact produced by the EfficientNetB0 + MobileNetV2 ensemble. */
+/** Evaluation artifact produced by the three-model ensemble. */
 export interface EnsembleEvaluationArtifact {
   model_name: string;
   evaluated_at: string;
@@ -218,6 +218,7 @@ export interface EnsembleEvaluationArtifact {
   calibration_temperatures: {
     efficientnet_b0: number;
     mobilenet_v2: number;
+    mobilenet_v3_large: number;
   };
   overall: EvaluationOverallMetrics;
   per_class: EvaluationPerClassMetric[];
@@ -234,10 +235,11 @@ export interface EnsembleEvaluationArtifact {
 export interface EvaluationResponse {
   available: boolean;
   message?: string;
-  metrics?: EvaluationMetricsArtifact;
+  metrics?: EvaluationMetricsArtifact | EnsembleEvaluationArtifact;
   model_evaluations?: {
     efficientnet_b0: EvaluationMetricsArtifact | null;
     mobilenet_v2: EvaluationMetricsArtifact | null;
+    mobilenet_v3_large: EvaluationMetricsArtifact | null;
     ensemble: EnsembleEvaluationArtifact | null;
   };
   training_history: TrainingHistoryArtifact | null;

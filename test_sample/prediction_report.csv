@@ -1,0 +1,22 @@
+image_id,actual_class,predicted_class,confidence,image_path
+ISIC_0026555,nv,nv,0.932851,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\nv_ISIC_0026555.jpg
+ISIC_0031672,akiec,akiec,0.75728,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\akiec_ISIC_0031672.jpg
+ISIC_0024610,nv,nv,0.998133,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\nv_ISIC_0024610.jpg
+ISIC_0028657,nv,nv,0.998759,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\nv_ISIC_0028657.jpg
+ISIC_0025830,bkl,bkl,0.837942,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\bkl_ISIC_0025830.jpg
+ISIC_0030986,akiec,akiec,0.936943,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\akiec_ISIC_0030986.jpg
+ISIC_0027037,bkl,bkl,0.791079,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\bkl_ISIC_0027037.jpg
+ISIC_0025879,bkl,bkl,0.958432,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\bkl_ISIC_0025879.jpg
+ISIC_0030501,mel,mel,0.558641,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\mel_ISIC_0030501.jpg
+ISIC_0033700,mel,mel,0.64074,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\mel_ISIC_0033700.jpg
+ISIC_0026411,akiec,akiec,0.841598,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\akiec_ISIC_0026411.jpg
+ISIC_0030031,mel,mel,0.510978,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\mel_ISIC_0030031.jpg
+ISIC_0027044,df,df,0.349002,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\df_ISIC_0027044.jpg
+ISIC_0027631,bcc,bcc,0.951768,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\bcc_ISIC_0027631.jpg
+ISIC_0025452,vasc,vasc,0.996555,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\vasc_ISIC_0025452.jpg
+ISIC_0025975,bcc,bcc,0.671063,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\bcc_ISIC_0025975.jpg
+ISIC_0028890,bcc,bcc,0.600153,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\bcc_ISIC_0028890.jpg
+ISIC_0024475,vasc,vasc,0.997103,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\vasc_ISIC_0024475.jpg
+ISIC_0028146,vasc,vasc,0.845361,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\vasc_ISIC_0028146.jpg
+ISIC_0031443,df,df,0.872253,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\df_ISIC_0031443.jpg
+ISIC_0030555,df,df,0.592341,C:\Users\Srujan Bharadwaj S\OneDrive\Desktop\Skin-leison-main\Skin-leison-main\correct_test_samples\df_ISIC_0030555.jpg

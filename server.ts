@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
@@ -27,24 +26,40 @@ export interface ServerContext {
 
 function isAllowedPythonInferenceUrl(rawUrl: string): boolean {
   if (!rawUrl) return false;
+
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+
     return new Set(['127.0.0.1', 'localhost']).has(parsed.hostname);
   } catch {
     return false;
   }
 }
 
-export function createApp(options?: { dbPath?: string; artifactsDir?: string }): ServerContext {
-  const dbPath = options?.dbPath ?? process.env.DATABASE_PATH ?? './data/research_app.sqlite';
-  const artifactsDir = options?.artifactsDir ?? process.env.ARTIFACTS_DIR ?? './artifacts';
+export function createApp(options?: {
+  dbPath?: string;
+  artifactsDir?: string;
+}): ServerContext {
+  const dbPath =
+    options?.dbPath ??
+    process.env.DATABASE_PATH ??
+    './data/research_app.sqlite';
+
+  const artifactsDir =
+    options?.artifactsDir ??
+    process.env.ARTIFACTS_DIR ??
+    './artifacts';
 
   const db = new ResearchDatabase(dbPath);
   const auth = createAdminAuthService(db);
   const artifacts = new ArtifactManager(artifactsDir);
 
   const app = express();
+
   app.disable('x-powered-by');
   app.use(express.json({ limit: '5mb' }));
 
@@ -55,14 +70,22 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
 
     if (
       origin &&
-      (origin === allowedOrigin ||
+      (
+        origin === allowedOrigin ||
         origin === 'http://localhost:3000' ||
-        origin === 'http://127.0.0.1:3000')
+        origin === 'http://127.0.0.1:3000'
+      )
     ) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader(
+        'Access-Control-Allow-Methods',
+        'GET, POST, PATCH, DELETE, OPTIONS',
+      );
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Authorization, Content-Type',
+      );
     }
 
     if (req.method === 'OPTIONS') {
@@ -93,32 +116,54 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
       : '';
   };
 
-  async function probePythonBridge(baseUrl: string): Promise<{
-    reachable: boolean;
-    modelReady: boolean;
-  }> {
-    if (!baseUrl) return { reachable: false, modelReady: false };
+  async function probePythonBridge(
+    baseUrl: string,
+  ): Promise<{ reachable: boolean; modelReady: boolean }> {
+    if (!baseUrl) {
+      return { reachable: false, modelReady: false };
+    }
 
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
 
-      const response = await fetch(`${baseUrl}/api/health`, {
-        signal: controller.signal,
-      });
+      try {
+        const response = await fetch(`${baseUrl}/api/health`, {
+          signal: controller.signal,
+        });
 
-      clearTimeout(timer);
+        if (!response.ok) {
+          return { reachable: false, modelReady: false };
+        }
 
-      if (!response.ok) return { reachable: false, modelReady: false };
+        const body = (await response.json()) as {
+          model_ready?: boolean;
+        };
 
-      const body = (await response.json()) as { model_ready?: boolean };
-
-      return {
-        reachable: true,
-        modelReady: Boolean(body.model_ready),
-      };
+        return {
+          reachable: true,
+          modelReady: Boolean(body.model_ready),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
     } catch {
       return { reachable: false, modelReady: false };
+    }
+  }
+
+  function readEvaluationFile(relativePath: string): any | null {
+    const filePath = path.resolve(artifactsDir, relativePath);
+
+    if (!fs.existsSync(filePath)) {
+      return null;
+    }
+
+    try {
+      return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    } catch (error) {
+      console.error(`Failed to read evaluation file ${filePath}:`, error);
+      return null;
     }
   }
 
@@ -138,9 +183,11 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
         model_ready: bridgeStatus.modelReady,
       },
       model_ready:
-        (inventory.checkpointPresent &&
+        (
+          inventory.checkpointPresent &&
           inventory.calibrationPresent &&
-          bridgeStatus.reachable) ||
+          bridgeStatus.reachable
+        ) ||
         bridgeStatus.modelReady,
       artifacts: inventory,
     });
@@ -157,7 +204,11 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
       academic_identity: ACADEMIC_IDENTITY,
       class_order: HAM10000_CLASSES,
       classes: HAM10000_CLASS_METADATA,
-      approved_architectures: ['EfficientNetB0', 'MobileNetV2'],
+      approved_architectures: [
+        'EfficientNetB0',
+        'MobileNetV2',
+        'MobileNetV3-Large',
+      ],
       input_resolution: '224×224 RGB (ImageNet mean/std normalization)',
       segmentation: {
         implemented: false,
@@ -167,8 +218,12 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
       calibration_artifact: calibration,
       model_ready: bridgeStatus.modelReady,
       ensemble: true,
-      ensemble_method: 'soft_voting',
-      models: ['efficientnet_b0', 'mobilenet_v2'],
+      ensemble_method: 'equal_weight_soft_voting',
+      models: [
+        'efficientnet_b0',
+        'mobilenet_v2',
+        'mobilenet_v3_large',
+      ],
       artifacts: inventory,
       disclaimer: MEDICAL_DISCLAIMER,
     });
@@ -197,48 +252,60 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
   });
 
   // EVALUATION
-   
   app.get('/api/evaluation', (_req: Request, res: Response) => {
-    const metrics = artifacts.readArtifact('evaluation_metrics');
+    const legacyMetrics = artifacts.readArtifact('evaluation_metrics');
     const history = artifacts.readArtifact('training_history');
     const audit = artifacts.readArtifact('dataset_audit');
     const calibration = artifacts.readArtifact('calibration');
 
-    const readEvaluationFile = (relativePath: string) => {
-      const filePath = path.resolve(artifactsDir, relativePath);
-
-      if (!fs.existsSync(filePath)) {
-        return null;
-      }
-
-      try {
-        return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-      } catch (error) {
-        console.error(`Failed to read evaluation file ${filePath}:`, error);
-        return null;
-      }
-    };
-
-    const modelEvaluations = {
-      efficientnet_b0: readEvaluationFile('evaluation_metrics.json'),
-      mobilenet_v2: readEvaluationFile('mobilenet_v2/evaluation_metrics.json'),
-      ensemble: readEvaluationFile('ensemble/ensemble_evaluation_metrics.json'),
-    };
-
-    const available = Object.values(modelEvaluations).some(
-      (evaluation) => evaluation !== null,
+    const threeModelEnsemble = readEvaluationFile(
+      'ensemble3_clean/ensemble3_clean_evaluation_metrics.json',
     );
 
+    const modelEvaluations = {
+      efficientnet_b0: readEvaluationFile(
+        'evaluation_metrics.json',
+      ),
+      mobilenet_v2: readEvaluationFile(
+        'mobilenet_v2/evaluation_metrics.json',
+      ),
+      mobilenet_v3_large: readEvaluationFile(
+        'mobilenet_v3_large/evaluation_metrics.json',
+      ),
+      ensemble: threeModelEnsemble,
+    };
+
     res.json({
-      available,
-      metrics: metrics ?? modelEvaluations.efficientnet_b0,
+      available: Boolean(
+        threeModelEnsemble ||
+        Object.values(modelEvaluations).some(Boolean),
+      ),
+
+      // The clean three-model test evaluation always takes priority.
+      metrics: threeModelEnsemble ?? legacyMetrics,
+
+      // Explicitly identify which evaluation is being displayed.
+      selected_evaluation: threeModelEnsemble
+        ? 'three-model-clean-ensemble'
+        : 'legacy-evaluation',
+
       model_evaluations: modelEvaluations,
       training_history: history,
       dataset_audit: audit,
       calibration,
       artifacts_status: artifacts.getInventory(),
+
+      // Recorded experimental results, kept separate from the selected artifact.
+      experiment_reference: {
+        clean_three_model_accuracy: 85.28,
+        clean_three_model_macro_f1: 73.95,
+        clean_three_model_macro_auc: 97.3083,
+        test_samples: 2004,
+        test_time_augmentation_used: false,
+      },
     });
   });
+
   // IMAGE ANALYSIS
   app.post('/api/analyze', (req: Request, res: Response) => {
     upload.single('image')(req, res, async (uploadErr: unknown) => {
@@ -250,9 +317,11 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
             : 'Invalid multipart upload request.';
 
         db.logError('/api/analyze', 'UPLOAD_ERROR', message);
+
         res.status(400).json({
           error: { code: 'UPLOAD_ERROR', message },
         });
+
         return;
       }
 
@@ -263,11 +332,13 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
             message: 'Please select a dermoscopic image file.',
           },
         });
+
         return;
       }
 
       const config = db.getConfig();
       const maxBytes = config.max_upload_mb * 1024 * 1024;
+
       const fileExt =
         path.extname(req.file.originalname || '').toLowerCase().slice(0, 12) ||
         null;
@@ -275,7 +346,10 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
       let validated;
 
       try {
-        validated = validateDermoscopicImageBuffer(req.file.buffer, maxBytes);
+        validated = validateDermoscopicImageBuffer(
+          req.file.buffer,
+          maxBytes,
+        );
       } catch (err) {
         const code =
           err instanceof ImageValidationError
@@ -307,13 +381,17 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
         res.status(400).json({
           error: { code, message },
         });
+
         return;
       }
 
       // Duplicate submission protection
       const now = Date.now();
       const windowMs = config.duplicate_window_seconds * 1000;
-      const lastSeen = recentSubmissionTimestamps.get(validated.sha256);
+
+      const lastSeen = recentSubmissionTimestamps.get(
+        validated.sha256,
+      );
 
       if (lastSeen && now - lastSeen < windowMs) {
         res.status(429).json({
@@ -330,6 +408,7 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
             sha256_prefix: validated.sha256.slice(0, 12),
           },
         });
+
         return;
       }
 
@@ -354,14 +433,16 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
             { type: validated.mimeType },
           );
 
-          // IMPORTANT: FastAPI expects the field name "image".
           formData.append(
             'image',
             blob,
             `input.${validated.format.toLowerCase()}`,
           );
 
-          formData.append('overlay_alpha', String(overlayAlpha));
+          formData.append(
+            'overlay_alpha',
+            String(overlayAlpha),
+          );
 
           const upstream = await fetch(
             `${bridgeUrl}/api/analyze`,
@@ -506,11 +587,14 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
           message: 'Administrator password must be at least 8 characters long.',
         },
       });
+
       return;
     }
 
     try {
-      const session = auth.claimFirstRunPassword(parsed.data.password);
+      const session = auth.claimFirstRunPassword(
+        parsed.data.password,
+      );
 
       res.status(201).json({
         token: session.token,
@@ -519,10 +603,13 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
       });
     } catch (err) {
       const code =
-        err instanceof Error ? err.message : 'BOOTSTRAP_FAILED';
+        err instanceof Error
+          ? err.message
+          : 'BOOTSTRAP_FAILED';
 
       const status =
-        code === 'ALREADY_CLAIMED' || code === 'ENV_PASSWORD_ACTIVE'
+        code === 'ALREADY_CLAIMED' ||
+        code === 'ENV_PASSWORD_ACTIVE'
           ? 409
           : 400;
 
@@ -549,6 +636,7 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
           message: 'Password is required.',
         },
       });
+
       return;
     }
 
@@ -567,6 +655,7 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
           message: 'Incorrect administrator password.',
         },
       });
+
       return;
     }
 
@@ -577,46 +666,56 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
   });
 
   // ADMIN LOGOUT
-  app.post('/api/admin/logout', auth.requireAdmin, (req: Request, res: Response) => {
-    const rawToken = (req.headers.authorization ?? '')
-      .slice('Bearer '.length)
-      .trim();
+  app.post(
+    '/api/admin/logout',
+    auth.requireAdmin,
+    (req: Request, res: Response) => {
+      const rawToken = (req.headers.authorization ?? '')
+        .slice('Bearer '.length)
+        .trim();
 
-    auth.logout(rawToken);
+      auth.logout(rawToken);
 
-    res.json({ ok: true });
-  });
+      res.json({ ok: true });
+    },
+  );
 
   // ADMIN OVERVIEW
-  app.get('/api/admin/overview', auth.requireAdmin, async (_req: Request, res: Response) => {
-    const inventory = artifacts.getInventory();
-    const bridgeUrl = resolvePythonBridgeUrl();
-    const bridgeStatus = await probePythonBridge(bridgeUrl);
+  app.get(
+    '/api/admin/overview',
+    auth.requireAdmin,
+    async (_req: Request, res: Response) => {
+      const inventory = artifacts.getInventory();
+      const bridgeUrl = resolvePythonBridgeUrl();
+      const bridgeStatus = await probePythonBridge(bridgeUrl);
 
-    res.json({
-      health: {
-        status: 'ok',
-        uptime_seconds: Math.round(process.uptime()),
-        node_version: process.version,
-        database_status: 'connected',
-      },
-      python_bridge: {
-        configured_url: bridgeUrl || null,
-        reachable: bridgeStatus.reachable,
-        model_ready: bridgeStatus.modelReady,
-      },
-      artifacts: inventory,
-      config: db.getConfig(),
-      analysis_counts: db.getAnalysisCounts(),
-      recent_analyses: db.getRecentAnalysisLogs(25),
-      recent_errors: db.getRecentErrorLogs(25),
-      privacy_policy: {
-        retain_uploaded_images: false,
-        storage_mode: 'In-memory transient buffer discarded after request completion',
-        logged_fields: 'SHA-256 hash, dimensions, file size, model version, and numeric summary only',
-      },
-    });
-  });
+      res.json({
+        health: {
+          status: 'ok',
+          uptime_seconds: Math.round(process.uptime()),
+          node_version: process.version,
+          database_status: 'connected',
+        },
+        python_bridge: {
+          configured_url: bridgeUrl || null,
+          reachable: bridgeStatus.reachable,
+          model_ready: bridgeStatus.modelReady,
+        },
+        artifacts: inventory,
+        config: db.getConfig(),
+        analysis_counts: db.getAnalysisCounts(),
+        recent_analyses: db.getRecentAnalysisLogs(25),
+        recent_errors: db.getRecentErrorLogs(25),
+        privacy_policy: {
+          retain_uploaded_images: false,
+          storage_mode:
+            'In-memory transient buffer discarded after request completion',
+          logged_fields:
+            'SHA-256 hash, dimensions, file size, model version, and numeric summary only',
+        },
+      });
+    },
+  );
 
   // ADMIN CONFIGURATION
   const UpdateConfigSchema = z.object({
@@ -625,107 +724,130 @@ export function createApp(options?: { dbPath?: string; artifactsDir?: string }):
     python_api_url: z.string().max(200).optional(),
   });
 
-  app.patch('/api/admin/config', auth.requireAdmin, (req: Request, res: Response) => {
-    const parsed = UpdateConfigSchema.safeParse(req.body);
+  app.patch(
+    '/api/admin/config',
+    auth.requireAdmin,
+    (req: Request, res: Response) => {
+      const parsed = UpdateConfigSchema.safeParse(req.body);
 
-    if (!parsed.success) {
-      res.status(400).json({
-        error: {
-          code: 'INVALID_CONFIG',
-          message: 'Configuration values are outside allowed bounds.',
-        },
-      });
-      return;
-    }
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'INVALID_CONFIG',
+            message: 'Configuration values are outside allowed bounds.',
+          },
+        });
 
-    if (
-      parsed.data.python_api_url &&
-      parsed.data.python_api_url.trim().length > 0 &&
-      !isAllowedPythonInferenceUrl(parsed.data.python_api_url.trim())
-    ) {
-      res.status(400).json({
-        error: {
-          code: 'INVALID_BRIDGE_URL',
-          message: 'Python FastAPI URL must point to localhost or 127.0.0.1.',
-        },
-      });
-      return;
-    }
+        return;
+      }
 
-    const updated = db.updateConfig(parsed.data);
+      if (
+        parsed.data.python_api_url &&
+        parsed.data.python_api_url.trim().length > 0 &&
+        !isAllowedPythonInferenceUrl(
+          parsed.data.python_api_url.trim(),
+        )
+      ) {
+        res.status(400).json({
+          error: {
+            code: 'INVALID_BRIDGE_URL',
+            message:
+              'Python FastAPI URL must point to localhost or 127.0.0.1.',
+          },
+        });
 
-    res.json({ config: updated });
-  });
+        return;
+      }
+
+      const updated = db.updateConfig(parsed.data);
+
+      res.json({ config: updated });
+    },
+  );
 
   // ADMIN ARTIFACT UPLOAD
-  app.post('/api/admin/artifacts/:kind', auth.requireAdmin, (req: Request, res: Response) => {
-    const kind = req.params.kind as ArtifactKind;
+  app.post(
+    '/api/admin/artifacts/:kind',
+    auth.requireAdmin,
+    (req: Request, res: Response) => {
+      const kind = req.params.kind as ArtifactKind;
 
-    if (!(kind in ARTIFACT_FILE_MAP)) {
-      res.status(400).json({
-        error: {
-          code: 'UNKNOWN_ARTIFACT_KIND',
-          message: `Supported artifact types: ${Object.keys(ARTIFACT_FILE_MAP).join(', ')}.`,
-        },
-      });
-      return;
-    }
+      if (!(kind in ARTIFACT_FILE_MAP)) {
+        res.status(400).json({
+          error: {
+            code: 'UNKNOWN_ARTIFACT_KIND',
+            message: `Supported artifact types: ${Object.keys(ARTIFACT_FILE_MAP).join(', ')}.`,
+          },
+        });
 
-    try {
-      const saved = artifacts.saveValidatedArtifact(kind, req.body);
+        return;
+      }
 
-      res.status(201).json({
-        ...saved,
-        inventory: artifacts.getInventory(),
-      });
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Invalid artifact JSON payload.';
+      try {
+        const saved = artifacts.saveValidatedArtifact(
+          kind,
+          req.body,
+        );
 
-      db.logError(
-        `/api/admin/artifacts/${kind}`,
-        'ARTIFACT_VALIDATION_ERROR',
-        message,
-      );
+        res.status(201).json({
+          ...saved,
+          inventory: artifacts.getInventory(),
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Invalid artifact JSON payload.';
 
-      res.status(400).json({
-        error: {
-          code: 'ARTIFACT_VALIDATION_ERROR',
+        db.logError(
+          `/api/admin/artifacts/${kind}`,
+          'ARTIFACT_VALIDATION_ERROR',
           message,
-        },
-      });
-    }
-  });
+        );
+
+        res.status(400).json({
+          error: {
+            code: 'ARTIFACT_VALIDATION_ERROR',
+            message,
+          },
+        });
+      }
+    },
+  );
 
   // ADMIN ARTIFACT DELETE
-  app.delete('/api/admin/artifacts/:kind', auth.requireAdmin, (req: Request, res: Response) => {
-    const kind = req.params.kind as ArtifactKind;
+  app.delete(
+    '/api/admin/artifacts/:kind',
+    auth.requireAdmin,
+    (req: Request, res: Response) => {
+      const kind = req.params.kind as ArtifactKind;
 
-    if (!(kind in ARTIFACT_FILE_MAP)) {
-      res.status(400).json({
-        error: {
-          code: 'UNKNOWN_ARTIFACT_KIND',
-          message: 'Unknown artifact type.',
-        },
+      if (!(kind in ARTIFACT_FILE_MAP)) {
+        res.status(400).json({
+          error: {
+            code: 'UNKNOWN_ARTIFACT_KIND',
+            message: 'Unknown artifact type.',
+          },
+        });
+
+        return;
+      }
+
+      const removed = artifacts.deleteArtifact(kind);
+
+      res.json({
+        removed,
+        inventory: artifacts.getInventory(),
       });
-      return;
-    }
-
-    const removed = artifacts.deleteArtifact(kind);
-
-    res.json({
-      removed,
-      inventory: artifacts.getInventory(),
-    });
-  });
+    },
+  );
 
   return { app, db, artifacts };
 }
 
 async function startServer(): Promise<void> {
   const { app } = createApp();
+
   const isProd = process.env.NODE_ENV === 'production';
   const port = Number(process.env.PORT ?? 3000);
 
@@ -747,7 +869,9 @@ async function startServer(): Promise<void> {
       if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
       } else {
-        res.status(404).send('Build output not found. Run npm run build first.');
+        res.status(404).send(
+          'Build output not found. Run npm run build first.',
+        );
       }
     });
   }

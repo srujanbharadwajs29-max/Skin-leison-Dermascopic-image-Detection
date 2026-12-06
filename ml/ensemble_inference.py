@@ -1,4 +1,5 @@
-"""Soft-voting ensemble inference using EfficientNetB0 and MobileNetV2."""
+
+"""Three-model soft-voting ensemble inference."""
 
 from __future__ import annotations
 
@@ -24,8 +25,15 @@ from ml.model import build_model
 from ml.preprocessing import preprocess_pil_for_inference, validate_and_decode_image
 
 
+MODEL_NAMES = (
+    "efficientnet_b0",
+    "mobilenet_v2",
+    "mobilenet_v3_large",
+)
+
+
 class EnsembleSkinLesionInferenceEngine:
-    """Soft-voting inference using two independently trained models."""
+    """Equal-weight soft voting across three independently trained models."""
 
     def __init__(self, artifacts_dir: Path = Path("artifacts")) -> None:
         self.artifacts_dir = Path(artifacts_dir)
@@ -41,6 +49,7 @@ class EnsembleSkinLesionInferenceEngine:
         self.model_paths = {
             "efficientnet_b0": self.artifacts_dir,
             "mobilenet_v2": self.artifacts_dir / "mobilenet_v2",
+            "mobilenet_v3_large": self.artifacts_dir / "mobilenet_v3_large",
         }
 
     @property
@@ -59,7 +68,7 @@ class EnsembleSkinLesionInferenceEngine:
         )
 
     def load_if_needed(self) -> None:
-        if len(self.models) == 2 and self.gradcam is not None:
+        if len(self.models) == len(MODEL_NAMES) and self.gradcam is not None:
             return
 
         if not self.is_ready():
@@ -84,7 +93,6 @@ class EnsembleSkinLesionInferenceEngine:
             )
 
             actual_backbone = str(checkpoint["backbone_name"])
-
             if actual_backbone != backbone:
                 raise RuntimeError(
                     f"Expected {backbone}, found {actual_backbone} "
@@ -108,10 +116,8 @@ class EnsembleSkinLesionInferenceEngine:
                 checkpoint.get("model_version", backbone)
             )
 
-        # EfficientNetB0 supplies the Grad-CAM explanation.
-        self.gradcam = GradCAMGenerator(
-            self.models["efficientnet_b0"]
-        )
+        # Keep the existing EfficientNet Grad-CAM behavior.
+        self.gradcam = GradCAMGenerator(self.models["efficientnet_b0"])
 
     def analyze_bytes(
         self,
@@ -134,16 +140,10 @@ class EnsembleSkinLesionInferenceEngine:
         calibrated_probabilities = []
 
         with torch.no_grad():
-            for backbone in (
-                "efficientnet_b0",
-                "mobilenet_v2",
-            ):
+            for backbone in MODEL_NAMES:
                 logits = self.models[backbone](input_tensor)
 
-                raw_probs = torch.softmax(
-                    logits,
-                    dim=-1,
-                )[0]
+                raw_probs = torch.softmax(logits, dim=-1)[0]
 
                 calibrated_probs = apply_temperature_scaling(
                     logits,
@@ -153,11 +153,8 @@ class EnsembleSkinLesionInferenceEngine:
                 raw_probabilities.append(raw_probs)
                 calibrated_probabilities.append(calibrated_probs)
 
-            # Soft voting: average the two probability distributions.
-            ensemble_raw = torch.stack(
-                raw_probabilities
-            ).mean(dim=0)
-
+            # Equal-weight soft voting across all three models.
+            ensemble_raw = torch.stack(raw_probabilities).mean(dim=0)
             ensemble_calibrated = torch.stack(
                 calibrated_probabilities
             ).mean(dim=0)
@@ -166,7 +163,6 @@ class EnsembleSkinLesionInferenceEngine:
                 torch.argmax(ensemble_calibrated).item()
             )
 
-        # Generate genuine Grad-CAM for the ensemble's predicted class.
         _, _, heatmap_img, overlay_img = self.gradcam.generate(
             input_tensor=input_tensor,
             original_image=validated.image,
@@ -174,9 +170,7 @@ class EnsembleSkinLesionInferenceEngine:
             alpha=overlay_alpha,
         )
 
-        elapsed_ms = (
-            time.perf_counter() - start_time
-        ) * 1000.0
+        elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
         raw_probs = ensemble_raw.cpu().numpy()
         calibrated_probs = ensemble_calibrated.cpu().numpy()
@@ -187,9 +181,7 @@ class EnsembleSkinLesionInferenceEngine:
             {
                 "code": code,
                 "label": CLASS_LABELS[code],
-                "raw_probability": round(
-                    float(raw_probs[index]), 6
-                ),
+                "raw_probability": round(float(raw_probs[index]), 6),
                 "calibrated_probability": round(
                     float(calibrated_probs[index]), 6
                 ),
@@ -199,42 +191,32 @@ class EnsembleSkinLesionInferenceEngine:
 
         temperatures = {
             backbone: self.calibrations[backbone].temperature
-            for backbone in self.models
+            for backbone in MODEL_NAMES
         }
 
         return {
             "predicted_class": pred_code,
             "predicted_label": CLASS_LABELS[pred_code],
             "description": CLASS_DESCRIPTIONS[pred_code],
-            "raw_confidence": round(
-                float(raw_probs[predicted_idx]), 6
-            ),
+            "raw_confidence": round(float(raw_probs[predicted_idx]), 6),
             "calibrated_confidence": round(
                 float(calibrated_probs[predicted_idx]), 6
             ),
             "calibration_method": (
-                "Soft voting: average of individually "
-                "temperature-scaled model probabilities"
+                "Equal-weight soft voting with individual temperature scaling"
             ),
-            # Compatibility field for the existing frontend.
             "calibration_temperature": round(
                 sum(temperatures.values()) / len(temperatures), 6
             ),
             "calibration_temperatures": temperatures,
-            "model_version": "soft-voting-ensemble",
-            "backbone_name": "efficientnet_b0 + mobilenet_v2",
+            "model_version": "three-model-soft-voting",
+            "backbone_name": "efficientnet_b0 + mobilenet_v2 + mobilenet_v3_large",
             "model_versions": self.model_versions,
             "inference_time_ms": round(elapsed_ms, 2),
             "probabilities": probabilities,
-            "original_image_data_url": pil_to_png_data_url(
-                validated.image
-            ),
-            "gradcam_heatmap_data_url": pil_to_png_data_url(
-                heatmap_img
-            ),
-            "gradcam_overlay_data_url": pil_to_png_data_url(
-                overlay_img
-            ),
+            "original_image_data_url": pil_to_png_data_url(validated.image),
+            "gradcam_heatmap_data_url": pil_to_png_data_url(heatmap_img),
+            "gradcam_overlay_data_url": pil_to_png_data_url(overlay_img),
             "gradcam_backbone": "efficientnet_b0",
             "image_metadata": {
                 "width": validated.width,
